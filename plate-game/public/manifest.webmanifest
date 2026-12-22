@@ -1,0 +1,17 @@
+{
+  "name": "PlateGame",
+  "short_name": "PlateGame",
+  "description": "Spot license plates 001 to 999 in order and compete in leagues.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

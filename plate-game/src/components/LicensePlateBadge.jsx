@@ -5,11 +5,12 @@ export const LicensePlateBadge = ({
   plateNum = "001",
   completed = false,
   size = "md",
-  label = "PLATE GAME",
+  label = "",
 }) => {
   const display = completed
     ? "999"
     : String(plateNum ?? "001").padStart(3, "0");
+  const headerText = completed ? "COMPLETED" : label;
 
   const sizeStyles = {
     xs: {
@@ -19,22 +20,22 @@ export const LicensePlateBadge = ({
       bolts: "hidden",
     },
     sm: {
-      wrapper: "w-24 rounded-lg border-2 px-2 py-1",
+      wrapper: "w-24 rounded-lg border-2 px-2 py-1.5",
       header: "text-[8px] font-bold tracking-[0.2em]",
       text: "text-xl font-black leading-tight",
       bolts: "h-1 w-1",
     },
     md: {
-      wrapper: "w-32 rounded-xl border-2 px-3 py-1.5",
-      header: "text-[9px] font-bold tracking-[0.22em]",
-      text: "text-3xl font-black leading-tight",
-      bolts: "h-1.5 w-1.5",
+      wrapper: "w-24 sm:w-32 rounded-lg sm:rounded-xl border-2 px-2 py-2 sm:px-3 sm:py-2.5",
+      header: "text-[8px] sm:text-[9px] font-bold tracking-[0.2em] sm:tracking-[0.22em]",
+      text: "text-2xl sm:text-3xl font-black leading-tight",
+      bolts: "h-1 w-1 sm:h-1.5 sm:w-1.5",
     },
     lg: {
-      wrapper: "w-52 rounded-2xl border-[3px] px-4 py-3",
-      header: "text-[11px] font-extrabold tracking-[0.26em]",
-      text: "text-5xl font-black leading-none mt-1",
-      bolts: "h-2 w-2",
+      wrapper: "w-44 sm:w-52 rounded-2xl border-[3px] px-3.5 py-4 sm:px-4 sm:py-5",
+      header: "text-[10px] sm:text-[11px] font-extrabold tracking-[0.24em] sm:tracking-[0.26em]",
+      text: "text-4xl sm:text-5xl font-black leading-none",
+      bolts: "h-1.5 w-1.5 sm:h-2 sm:w-2",
     },
   };
 
@@ -75,10 +76,16 @@ export const LicensePlateBadge = ({
         className={`absolute bottom-1.5 right-1.5 rounded-full ${theme.bolt} ${s.bolts}`}
       />
 
-      <span className={`uppercase ${theme.header} ${s.header}`}>
-        {completed ? "COMPLETED" : label}
-      </span>
-      <span className={`plate-font ${theme.text} ${s.text}`}>
+      {headerText && (
+        <span className={`uppercase ${theme.header} ${s.header}`}>
+          {headerText}
+        </span>
+      )}
+      <span
+        className={`plate-font ${theme.text} ${s.text} ${
+          headerText && size === "lg" ? "mt-1" : ""
+        }`}
+      >
         {completed ? "999★" : display}
       </span>
     </div>

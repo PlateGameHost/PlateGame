@@ -5,6 +5,8 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   GoogleAuthProvider,
   signOut,
   sendPasswordResetEmail,
@@ -37,6 +39,11 @@ class Firebase {
     signInWithEmailAndPassword(this.auth, email, password);
 
   doSignInWithGoogle = () => signInWithPopup(this.auth, this.googleProvider);
+
+  doSignInWithGoogleRedirect = () =>
+    signInWithRedirect(this.auth, this.googleProvider);
+
+  doGetRedirectResult = () => getRedirectResult(this.auth);
 
   doSignOut = () => signOut(this.auth);
 

@@ -1,14 +1,23 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useContext } from "react";
 import "./App.css";
 import { Login } from "./components/Login";
 import { getAuth, onAuthStateChanged } from "firebase/auth";
-import { Navigate, Route, Routes, useSearchParams } from "react-router-dom";
+import {
+  Navigate,
+  Route,
+  Routes,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 import { PlateHistory } from "./components/PlateHistory";
 import { CreateAccount } from "./components/CreateAccount";
 import { Leagues } from "./components/Leagues";
 import { JoinLeague } from "./components/JoinLeague";
 import { Navbar } from "./components/Navbar";
+import { FirebaseContext } from "./firebase";
 import { api } from "./utils/api";
+
+const POST_LOGIN_REDIRECT_KEY = "plategame_post_login_redirect";
 
 function getSafeRedirect(raw) {
   if (typeof raw === "string" && raw.startsWith("/") && !raw.startsWith("//")) {
@@ -26,6 +35,8 @@ function AuthRoute({ user, children }) {
 }
 
 function App() {
+  const firebase = useContext(FirebaseContext);
+  const navigate = useNavigate();
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -55,6 +66,37 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (!firebase?.doGetRedirectResult) return;
+    firebase
+      .doGetRedirectResult()
+      .then(async (result) => {
+        if (!result?.user) return;
+        const redirectUser = result.user;
+        try {
+          await api.ensureUser(redirectUser.uid, {
+            name: redirectUser.displayName || "",
+            username: (redirectUser.email || "").split("@")[0] || "",
+            email: redirectUser.email || "",
+          });
+        } catch (err) {
+          console.error("Failed to ensure user after redirect sign-in:", err);
+        }
+        try {
+          const savedRedirect = sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY);
+          if (savedRedirect) {
+            sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY);
+            navigate(getSafeRedirect(savedRedirect), { replace: true });
+          }
+        } catch {
+          // Ignore storage access errors in private/restricted browsers
+        }
+      })
+      .catch((err) => {
+        console.error("Google redirect sign-in check failed:", err);
+      });
+  }, [firebase, navigate]);
+
+  useEffect(() => {
     const auth = getAuth();
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       setUser(firebaseUser || null);
@@ -76,7 +118,7 @@ function App() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+      <div className="flex min-h-dvh items-center justify-center bg-slate-50">
         <div className="flex flex-col items-center gap-3">
           <div className="h-9 w-9 animate-spin rounded-full border-4 border-blue-200 border-t-blue-600" />
           <p className="text-sm font-medium text-slate-500">
@@ -88,7 +130,7 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-dvh bg-slate-50">
       {user && (
         <Navbar
           user={user}

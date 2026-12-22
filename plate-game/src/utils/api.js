@@ -42,6 +42,27 @@ export const api = {
       body: JSON.stringify({ uuid, plate_info }),
     }),
 
+  uploadPlatePhoto: async (uuid, plateNum, file) => {
+    const formData = new FormData();
+    formData.append("uuid", uuid);
+    if (plateNum) {
+      formData.append("plate_num", String(plateNum));
+    }
+    formData.append("file", file);
+
+    const res = await fetch(`${API_URL}/upload-plate-photo`, {
+      method: "POST",
+      body: formData,
+    });
+
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const message = data?.error || `Photo upload failed (${res.status})`;
+      throw new Error(message);
+    }
+    return data;
+  },
+
   deleteLastPlate: (uuid) =>
     requestJson("/delete-last-plate", {
       method: "POST",
