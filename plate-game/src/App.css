@@ -1,6 +1,12 @@
 @import "tailwindcss";
 
 @layer base {
+  html,
+  body {
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
     font-family:
       Inter,
@@ -11,6 +17,19 @@
       "Segoe UI",
       Roboto,
       sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  /* Prevent iOS Safari date input overflow */
+  input[type="date"] {
+    min-width: 0;
+    max-width: 100%;
   }
 }
 
@@ -24,4 +43,17 @@
     Consolas,
     monospace;
   letter-spacing: 0.14em;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

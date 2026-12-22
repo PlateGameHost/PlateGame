@@ -60,8 +60,12 @@ export function JoinLeague({ user }) {
   };
 
   return (
-    <div className="flex min-h-[calc(100vh-64px)] items-center justify-center bg-gradient-to-br from-slate-100 via-blue-50/40 to-slate-100 p-4">
-      <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-200/60 sm:p-8">
+    <div
+      className={`flex items-center justify-center bg-gradient-to-br from-slate-100 via-blue-50/40 to-slate-100 p-4 ${
+        user ? "min-h-[calc(100dvh-57px)] pb-24 sm:pb-6" : "min-h-dvh"
+      }`}
+    >
+      <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-xl shadow-slate-200/60 sm:p-8">
         <div className="flex flex-col items-center text-center">
           <LicensePlateBadge plateNum="001" size="sm" label="LEAGUE INVITE" />
 
@@ -113,9 +117,9 @@ export function JoinLeague({ user }) {
                     {league.members.map((member) => (
                       <div
                         key={member.uuid}
-                        className="flex items-center justify-between rounded-lg border border-slate-200/80 bg-white px-3 py-2"
+                        className="flex items-center justify-between gap-3 rounded-lg border border-slate-200/80 bg-white px-3 py-2"
                       >
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-semibold text-slate-800">
                             {member.display_name}
                           </p>
@@ -123,7 +127,7 @@ export function JoinLeague({ user }) {
                             {member.plates_found_count} / 999 found
                           </p>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex shrink-0 items-center gap-2">
                           <span className="text-[10px] font-bold uppercase text-slate-400">
                             {member.completed ? "Done" : "Needs"}
                           </span>
@@ -151,13 +155,13 @@ export function JoinLeague({ user }) {
                   <>
                     <Link
                       to={`/create-account?redirect=${redirectParam}`}
-                      className="block w-full rounded-xl bg-blue-600 py-2.5 text-center text-sm font-bold text-white shadow-sm hover:bg-blue-700 transition"
+                      className="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-blue-600 py-2.5 text-center text-sm font-bold text-white shadow-sm hover:bg-blue-700 transition"
                     >
                       Create Account to Join
                     </Link>
                     <Link
                       to={`/login?redirect=${redirectParam}`}
-                      className="block w-full rounded-xl border border-slate-300 bg-white py-2.5 text-center text-sm font-bold text-slate-700 hover:bg-slate-50 transition"
+                      className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-slate-300 bg-white py-2.5 text-center text-sm font-bold text-slate-700 hover:bg-slate-50 transition"
                     >
                       Sign In to Join
                     </Link>
