@@ -526,6 +526,7 @@ export function Leagues({ uuid }) {
                           member={member}
                           currentUserId={uuid}
                           rank={index + 1}
+                          expandable
                         />
                       ))}
                     </div>

@@ -4,6 +4,7 @@ import { PlateAdder } from "./PlateAdder";
 import { LeagueMemberPlateDisplay } from "./LeagueMemberPlateDisplay";
 import { LeagueProgressionChart } from "./LeagueProgressionChart";
 import { LicensePlateBadge } from "./LicensePlateBadge";
+import { PhotoLightbox } from "./PhotoLightbox";
 import { api } from "../utils/api";
 
 function computeNextPlateFromRows(rows) {
@@ -33,17 +34,6 @@ export const PlateHistory = ({ uuid, onPlateChange }) => {
   const [sort, setSort] = useState({ column: "plate_num", ascending: false });
   const [undoing, setUndoing] = useState(false);
   const [selectedPhotoRow, setSelectedPhotoRow] = useState(null);
-
-  useEffect(() => {
-    if (!selectedPhotoRow) return;
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") {
-        setSelectedPhotoRow(null);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedPhotoRow]);
 
   const loadData = useCallback(async () => {
     if (!uuid) return;
@@ -524,69 +514,10 @@ export const PlateHistory = ({ uuid, onPlateChange }) => {
       </section>
 
       {/* In-app Photo Lightbox Modal */}
-      {selectedPhotoRow && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Photo for plate ${selectedPhotoRow.plate_num}`}
-          onClick={() => setSelectedPhotoRow(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-xs"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
-              <div className="flex min-w-0 items-center gap-3">
-                <LicensePlateBadge
-                  plateNum={selectedPhotoRow.plate_num}
-                  size="xs"
-                />
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-slate-900">
-                    Plate #{selectedPhotoRow.plate_num}
-                  </p>
-                  {selectedPhotoRow.date && (
-                    <p className="text-xs text-slate-500">
-                      Spotted on {selectedPhotoRow.date}
-                    </p>
-                  )}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedPhotoRow(null)}
-                aria-label="Close photo"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-slate-950 p-2 sm:p-4">
-              <img
-                src={selectedPhotoRow.img}
-                alt={`Spotted license plate ${selectedPhotoRow.plate_num}`}
-                className="max-h-[65dvh] w-auto max-w-full rounded-lg object-contain"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 sm:px-5">
-              <p className="min-w-0 flex-1 truncate text-xs text-slate-600">
-                {selectedPhotoRow.notes || "No notes logged for this plate."}
-              </p>
-              <a
-                href={selectedPhotoRow.img}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100 transition"
-              >
-                Open Original ↗
-              </a>
-            </div>
-          </div>
-        </div>
-      )}
+      <PhotoLightbox
+        plate={selectedPhotoRow}
+        onClose={() => setSelectedPhotoRow(null)}
+      />
     </main>
   );
 };
