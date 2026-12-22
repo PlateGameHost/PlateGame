@@ -2,6 +2,36 @@ import { useEffect, useState } from "react";
 import { api } from "../utils/api";
 import { LicensePlateBadge } from "./LicensePlateBadge";
 
+function formatRelativeTimeAgo(dateStr) {
+  if (!dateStr || typeof dateStr !== "string") return "";
+  const match = dateStr.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return "";
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const findUtc = Date.UTC(year, month - 1, day);
+  if (Number.isNaN(findUtc)) return "";
+
+  const now = new Date();
+  const todayUtc = Date.UTC(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  );
+  const diffDays = Math.floor((todayUtc - findUtc) / (24 * 60 * 60 * 1000));
+  if (diffDays < 0) return "";
+  if (diffDays === 0) return "today";
+  if (diffDays === 1) return "1 day ago";
+  if (diffDays < 30) return `${diffDays} days ago`;
+  if (diffDays < 365) {
+    const months = Math.floor(diffDays / 30);
+    return months === 1 ? "1 month ago" : `${months} months ago`;
+  }
+  const years = Math.floor(diffDays / 365);
+  return years === 1 ? "1 year ago" : `${years} years ago`;
+}
+
 /**
  * Displays a league member along with their progress and the exact 3-digit
  * license plate they are currently looking for (001-999).
@@ -82,6 +112,7 @@ export const LeagueMemberPlateDisplay = ({
   const isMe = Boolean(currentUserId && member.uuid === currentUserId);
   const foundCount = member.plates_found_count ?? 0;
   const pct = Math.min(100, (foundCount / 999) * 100);
+  const lastFindAgo = formatRelativeTimeAgo(member.last_plate_date);
 
   const rankBadgeStyle =
     rank === 1
@@ -98,21 +129,21 @@ export const LeagueMemberPlateDisplay = ({
         isMe
           ? "border-blue-300 bg-blue-50/40 ring-1 ring-blue-200"
           : "border-slate-200 bg-white hover:border-slate-300"
-      } ${compact ? "p-3.5" : "p-4 sm:p-5"}`}
+      } ${compact ? "p-3.5" : "p-3.5 sm:p-5"}`}
     >
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex items-center justify-between gap-3 sm:gap-4">
         {/* Left: Rank + Identity + Progress */}
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 sm:gap-2.5">
             {typeof rank === "number" && (
               <span
-                className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full border px-1.5 text-xs font-bold ${rankBadgeStyle}`}
+                className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full border px-1.5 text-xs font-bold ${rankBadgeStyle}`}
               >
                 #{rank}
               </span>
             )}
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <h3 className="truncate text-sm font-bold text-slate-900 sm:text-base">
                   {member.display_name}
                 </h3>
@@ -131,8 +162,8 @@ export const LeagueMemberPlateDisplay = ({
           </div>
 
           {/* Progress Bar */}
-          <div className="mt-3">
-            <div className="mb-1 flex items-center justify-between text-xs text-slate-500">
+          <div className="mt-2.5 sm:mt-3">
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs text-slate-500">
               <span>
                 <strong className="font-semibold text-slate-700">
                   {foundCount}
@@ -140,9 +171,18 @@ export const LeagueMemberPlateDisplay = ({
                 / 999 spotted
               </span>
               {!compact && member.last_plate && (
-                <span>
-                  Last: <span className="font-mono font-semibold text-slate-700">{member.last_plate}</span>
-                  {member.last_plate_date ? ` (${member.last_plate_date})` : ""}
+                <span className="text-[11px] sm:text-xs">
+                  Last:{" "}
+                  <span className="font-mono font-semibold text-slate-700">
+                    {member.last_plate}
+                  </span>
+                  {member.last_plate_date ? (
+                    <>
+                      {" "}
+                      ({member.last_plate_date}
+                      {lastFindAgo ? ` · ${lastFindAgo}` : ""})
+                    </>
+                  ) : null}
                 </span>
               )}
             </div>

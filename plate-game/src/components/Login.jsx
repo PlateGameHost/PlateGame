@@ -35,7 +35,34 @@ export function Login() {
       });
       navigate(redirectTarget, { replace: true });
     } catch (err) {
-      setError(err.message || "Google sign-in failed.");
+      const fallbackCodes = new Set([
+        "auth/popup-blocked",
+        "auth/operation-not-supported-in-this-environment",
+        "auth/web-storage-unsupported",
+      ]);
+      if (fallbackCodes.has(err?.code) && firebase.doSignInWithGoogleRedirect) {
+        try {
+          sessionStorage.setItem(
+            "plategame_post_login_redirect",
+            redirectTarget,
+          );
+        } catch {
+          // Ignore storage errors
+        }
+        try {
+          await firebase.doSignInWithGoogleRedirect();
+          return;
+        } catch (redirectErr) {
+          setError(redirectErr.message || "Google sign-in failed.");
+        }
+      } else if (
+        err?.code === "auth/popup-closed-by-user" ||
+        err?.code === "auth/cancelled-popup-request"
+      ) {
+        setError("Sign-in popup was closed. Please try again.");
+      } else {
+        setError(err.message || "Google sign-in failed.");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -65,8 +92,8 @@ export function Login() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-100 via-blue-50/40 to-slate-100 p-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-xl shadow-slate-200/60">
+    <div className="flex min-h-dvh items-center justify-center bg-gradient-to-br from-slate-100 via-blue-50/40 to-slate-100 p-4">
+      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-200/60 sm:p-8">
         <div className="mb-6 flex flex-col items-center text-center">
           <LicensePlateBadge plateNum="001" size="sm" />
           <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-slate-900">
@@ -87,7 +114,7 @@ export function Login() {
           type="button"
           onClick={handleGoogleSignIn}
           disabled={submitting}
-          className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-slate-300 bg-white py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition"
+          className="flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-lg border border-slate-300 bg-white py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition"
         >
           <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
             <path
@@ -129,10 +156,11 @@ export function Login() {
             <input
               id="login-email"
               type="email"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none sm:py-2 sm:text-sm"
               required
             />
           </div>
@@ -146,17 +174,18 @@ export function Login() {
             <input
               id="login-password"
               type="password"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none sm:py-2 sm:text-sm"
               required
             />
           </div>
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-lg bg-blue-600 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50 transition"
+            className="min-h-[44px] w-full rounded-lg bg-blue-600 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50 transition"
           >
             {submitting ? "Signing in..." : "Sign In"}
           </button>

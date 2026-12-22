@@ -3,25 +3,48 @@ import re
 import secrets
 import string
 import traceback
-from datetime import datetime, timezone
+import uuid as uuid_lib
+from datetime import date, datetime, timezone
+from urllib.parse import quote, unquote
 
 import firebase_admin
-from firebase_admin import credentials, firestore
+from firebase_admin import credentials, firestore, storage
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from google.cloud.firestore_v1 import DELETE_FIELD, DocumentReference
 
 basedir = os.path.abspath(os.path.dirname(__file__))
 cred_path = os.path.join(basedir, "serviceAccountKey.json")
+DEFAULT_STORAGE_BUCKET = "plate-game-f1495.firebasestorage.app"
+STORAGE_BUCKET = (
+    os.environ.get("FIREBASE_STORAGE_BUCKET", DEFAULT_STORAGE_BUCKET)
+    .strip()
+    .removeprefix("gs://")
+    .rstrip("/")
+)
 
 if not firebase_admin._apps:
+    app_options = {"storageBucket": STORAGE_BUCKET}
     if os.path.exists(cred_path):
         cred = credentials.Certificate(cred_path)
-        firebase_admin.initialize_app(cred)
+        firebase_admin.initialize_app(cred, app_options)
     else:
-        firebase_admin.initialize_app()
+        firebase_admin.initialize_app(options=app_options)
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 12 * 1024 * 1024  # 12 MB request cap
+
+MAX_PHOTO_BYTES = 10 * 1024 * 1024  # 10 MB image cap
+ALLOWED_IMAGE_TYPES = {
+    "image/jpeg": "jpg",
+    "image/jpg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+    "image/gif": "gif",
+    "image/heic": "heic",
+    "image/heif": "heif",
+    "image/avif": "avif",
+}
 
 ALLOWED_ORIGINS = [
     "http://localhost:5173",
@@ -63,17 +86,28 @@ def serialize_value(val):
 
 
 def normalize_date_str(raw_date):
-    """Normalize Firestore Timestamp / datetime / string dates to YYYY-MM-DD when possible."""
+    """Normalize Firestore Timestamp / datetime / date / string dates to YYYY-MM-DD when possible."""
     if raw_date is None:
         return ""
     if isinstance(raw_date, datetime):
         return raw_date.strftime("%Y-%m-%d")
+    if isinstance(raw_date, date):
+        return raw_date.strftime("%Y-%m-%d")
     s = str(raw_date).strip()
     if not s:
         return ""
-    # Already YYYY-MM-DD or ISO timestamp
-    if re.match(r"^\d{4}-\d{2}-\d{2}", s):
-        return s[:10]
+    # YYYY-MM-DD or YYYY-M-D (with optional ISO time suffix)
+    iso_match = re.match(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:$|T|\s)", s)
+    if iso_match:
+        y, m, d = int(iso_match.group(1)), int(iso_match.group(2)), int(iso_match.group(3))
+        if 1 <= m <= 12 and 1 <= d <= 31:
+            return f"{y:04d}-{m:02d}-{d:02d}"
+    # MM/DD/YYYY
+    us_match = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4})$", s)
+    if us_match:
+        m, d, y = int(us_match.group(1)), int(us_match.group(2)), int(us_match.group(3))
+        if 1 <= m <= 12 and 1 <= d <= 31:
+            return f"{y:04d}-{m:02d}-{d:02d}"
     return s
 
 
@@ -325,6 +359,19 @@ def build_league_detail(league_id, favourite_league_id=None):
         "is_favourite": favourite_league_id == snap.id if favourite_league_id else False,
         "members": members,
     }
+
+
+def extract_storage_path_from_url(url, bucket_name=STORAGE_BUCKET):
+    """Extract the Firebase Storage object path if `url` belongs to our bucket."""
+    if not url or not isinstance(url, str):
+        return None
+    prefix = f"https://firebasestorage.googleapis.com/v0/b/{bucket_name}/o/"
+    if not url.startswith(prefix):
+        return None
+    encoded_path = url[len(prefix) :].split("?", 1)[0]
+    if not encoded_path:
+        return None
+    return unquote(encoded_path)
 
 
 def generate_league_id(league_name):
@@ -692,6 +739,14 @@ def delete_last_plate():
         user_ref = users_ref.document(uuid)
         user_ref.collection("plates").document(plate_num).delete()
 
+        # Best-effort cleanup of uploaded plate photo in Firebase Storage
+        storage_path = extract_storage_path_from_url(last_plate.get("img"))
+        if storage_path and storage_path.startswith(f"plates/{uuid}/"):
+            try:
+                storage.bucket(STORAGE_BUCKET).blob(storage_path).delete()
+            except Exception:
+                pass
+
         # Also clean from legacy array if it existed there
         user_snap = user_ref.get()
         if user_snap.exists:
@@ -715,6 +770,98 @@ def delete_last_plate():
     except Exception as e:
         traceback.print_exc()
         return jsonify({"success": False, "error": str(e)}), 500
+
+
+@app.errorhandler(413)
+def handle_file_too_large(_err):
+    return jsonify({"success": False, "error": "Photo is too large. Maximum size is 10 MB."}), 413
+
+
+@app.route("/upload-plate-photo", methods=["POST"])
+def upload_plate_photo():
+    """
+    Upload a spotted plate photo to Firebase Storage and return its download URL.
+    Multipart form-data fields: `file` (image), `uuid`, and optional `plate_num`.
+    """
+    try:
+        uid = (request.form.get("uuid") or "").strip()
+        if not uid or "/" in uid or ".." in uid:
+            return jsonify({"success": False, "error": "A valid uuid is required"}), 400
+
+        if "file" not in request.files:
+            return jsonify({"success": False, "error": "No photo file provided"}), 400
+
+        photo = request.files["file"]
+        if not photo or not photo.filename:
+            return jsonify({"success": False, "error": "Please choose a photo to upload"}), 400
+
+        raw_content_type = (photo.mimetype or "").split(";", 1)[0].strip().lower()
+        ext = ALLOWED_IMAGE_TYPES.get(raw_content_type)
+        if not ext:
+            # Fallback to filename extension if browser sent generic/empty mimetype
+            filename_ext = os.path.splitext(photo.filename)[1].lower().lstrip(".")
+            ext_to_mime = {
+                "jpg": ("jpg", "image/jpeg"),
+                "jpeg": ("jpg", "image/jpeg"),
+                "png": ("png", "image/png"),
+                "webp": ("webp", "image/webp"),
+                "gif": ("gif", "image/gif"),
+                "heic": ("heic", "image/heic"),
+                "heif": ("heif", "image/heif"),
+                "avif": ("avif", "image/avif"),
+            }
+            if filename_ext in ext_to_mime:
+                ext, raw_content_type = ext_to_mime[filename_ext]
+            else:
+                return jsonify(
+                    {
+                        "success": False,
+                        "error": "Unsupported file type. Please upload a JPG, PNG, WebP, GIF, or HEIC image.",
+                    }
+                ), 400
+
+        file_bytes = photo.read(MAX_PHOTO_BYTES + 1)
+        if not file_bytes:
+            return jsonify({"success": False, "error": "Uploaded file is empty"}), 400
+        if len(file_bytes) > MAX_PHOTO_BYTES:
+            return jsonify({"success": False, "error": "Photo is too large. Maximum size is 10 MB."}), 413
+
+        raw_plate_num = (request.form.get("plate_num") or "").strip()
+        plate_prefix = ""
+        if raw_plate_num:
+            try:
+                plate_prefix = f"{format_plate_num(raw_plate_num)}_"
+            except (ValueError, TypeError):
+                plate_prefix = ""
+
+        timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        unique_suffix = secrets.token_hex(6)
+        blob_path = f"plates/{uid}/{plate_prefix}{timestamp}_{unique_suffix}.{ext}"
+
+        download_token = str(uuid_lib.uuid4())
+        bucket = storage.bucket(STORAGE_BUCKET)
+        blob = bucket.blob(blob_path)
+        blob.metadata = {"firebaseStorageDownloadTokens": download_token}
+        blob.cache_control = "public, max-age=31536000"
+        blob.upload_from_string(file_bytes, content_type=raw_content_type)
+
+        encoded_path = quote(blob_path, safe="")
+        download_url = (
+            f"https://firebasestorage.googleapis.com/v0/b/{bucket.name}"
+            f"/o/{encoded_path}?alt=media&token={download_token}"
+        )
+
+        return jsonify(
+            {
+                "success": True,
+                "url": download_url,
+                "path": blob_path,
+                "bucket": bucket.name,
+            }
+        ), 201
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({"success": False, "error": f"Could not upload photo: {e}"}), 500
 
 
 @app.route("/get-full-plate-history", methods=["GET"])

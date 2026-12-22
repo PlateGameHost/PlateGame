@@ -243,14 +243,14 @@ export function Leagues({ uuid }) {
     : "";
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+    <main className="mx-auto max-w-6xl space-y-5 px-3.5 pt-4 pb-24 sm:space-y-6 sm:px-6 sm:py-8">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
+          <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
             Leagues
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-xs text-slate-500 sm:text-sm">
             Track every league member and see which license plate (001–999) they
             are looking for next.
           </p>
@@ -263,7 +263,7 @@ export function Leagues({ uuid }) {
             fetchLeagues(selectedLeagueId);
           }}
           disabled={refreshing}
-          className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-50 disabled:opacity-50 transition"
+          className="min-h-[40px] rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-50 disabled:opacity-50 transition sm:min-h-0"
         >
           {refreshing ? "Refreshing..." : "↻ Refresh Standings"}
         </button>
@@ -285,7 +285,7 @@ export function Leagues({ uuid }) {
       <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <form
           onSubmit={handleCreateLeague}
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+          className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5"
         >
           <h2 className="text-sm font-bold text-slate-900">
             Create a New League
@@ -293,19 +293,19 @@ export function Leagues({ uuid }) {
           <p className="mt-0.5 text-xs text-slate-500">
             Start a group and get an instant invite link to send to friends.
           </p>
-          <div className="mt-3 flex gap-2">
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
               value={newLeagueName}
               onChange={(e) => setNewLeagueName(e.target.value)}
               placeholder="e.g. Road Trip Crew"
               required
-              className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
+              className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2.5 text-base focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none sm:py-2 sm:text-sm"
             />
             <button
               type="submit"
               disabled={creating}
-              className="shrink-0 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 transition"
+              className="min-h-[44px] shrink-0 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 transition sm:min-h-0"
             >
               {creating ? "Creating..." : "Create"}
             </button>
@@ -314,7 +314,7 @@ export function Leagues({ uuid }) {
 
         <form
           onSubmit={handleJoinLeague}
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+          className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5"
         >
           <h2 className="text-sm font-bold text-slate-900">
             Join via Invite Link
@@ -323,19 +323,21 @@ export function Leagues({ uuid }) {
             Paste a friend&apos;s invite link (or League ID) below, or simply
             open the link in your browser.
           </p>
-          <div className="mt-3 flex gap-2">
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
+              autoCapitalize="none"
+              autoCorrect="off"
               value={joinInput}
               onChange={(e) => setJoinInput(e.target.value)}
               placeholder="https://.../join/road-trip-a1b2c3"
               required
-              className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
+              className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2.5 text-base focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none sm:py-2 sm:text-sm"
             />
             <button
               type="submit"
               disabled={joining}
-              className="shrink-0 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50 transition"
+              className="min-h-[44px] shrink-0 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50 transition sm:min-h-0"
             >
               {joining ? "Joining..." : "Join"}
             </button>
@@ -362,12 +364,12 @@ export function Leagues({ uuid }) {
         </div>
       ) : (
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Sidebar: User's Leagues */}
+          {/* Sidebar: User's Leagues (horizontal swipe strip on mobile, sidebar on desktop) */}
           <aside className="space-y-2 lg:col-span-4">
             <h2 className="px-1 text-xs font-bold uppercase tracking-wider text-slate-500">
               Your Leagues ({leagues.length})
             </h2>
-            <div className="space-y-2">
+            <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1 lg:block lg:space-y-2 lg:overflow-visible lg:pb-0">
               {leagues.map((league) => {
                 const isSelected = league.league_id === selectedLeague?.league_id;
                 return (
@@ -375,7 +377,7 @@ export function Leagues({ uuid }) {
                     key={league.league_id}
                     type="button"
                     onClick={() => handleSelectLeague(league.league_id)}
-                    className={`w-full rounded-xl border p-4 text-left transition ${
+                    className={`min-w-[168px] max-w-[230px] shrink-0 rounded-xl border p-3.5 text-left transition lg:w-full lg:max-w-none lg:p-4 ${
                       isSelected
                         ? "border-blue-500 bg-blue-50/70 shadow-xs ring-1 ring-blue-500/20"
                         : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
@@ -414,11 +416,11 @@ export function Leagues({ uuid }) {
           {/* Main Panel: Selected League Members & Their Target Plates */}
           {selectedLeague && (
             <div className="space-y-4 lg:col-span-8">
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4 sm:gap-4">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-xl font-extrabold text-slate-900">
+                      <h2 className="text-lg font-extrabold text-slate-900 sm:text-xl">
                         {selectedLeague.league_name}
                       </h2>
                       {selectedLeague.is_favourite && (
@@ -433,7 +435,7 @@ export function Leagues({ uuid }) {
                     <button
                       type="button"
                       onClick={() => handleToggleFavourite(selectedLeague)}
-                      className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                      className={`min-h-[38px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition sm:min-h-0 ${
                         selectedLeague.is_favourite
                           ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
                           : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -447,7 +449,7 @@ export function Leagues({ uuid }) {
                     <button
                       type="button"
                       onClick={() => handleLeaveLeague(selectedLeague)}
-                      className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-red-200 hover:bg-red-50 hover:text-red-600 transition"
+                      className="min-h-[38px] rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-red-200 hover:bg-red-50 hover:text-red-600 transition sm:min-h-0"
                     >
                       Leave
                     </button>
@@ -456,7 +458,7 @@ export function Leagues({ uuid }) {
 
                 {/* Invite Link Box */}
                 <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50/50 p-3.5">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0 flex-1">
                       <p className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
                         Invite Friends via Link
@@ -471,7 +473,7 @@ export function Leagues({ uuid }) {
                         onClick={() =>
                           handleCopyInviteLink(selectedLeague.league_id)
                         }
-                        className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-2xs hover:bg-blue-700 transition"
+                        className="min-h-[42px] flex-1 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-2xs hover:bg-blue-700 transition sm:min-h-0 sm:flex-none"
                       >
                         {copiedId === selectedLeague.league_id
                           ? "✓ Link Copied!"
@@ -482,7 +484,7 @@ export function Leagues({ uuid }) {
                           <button
                             type="button"
                             onClick={() => handleShareInviteLink(selectedLeague)}
-                            className="rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50 transition"
+                            className="min-h-[42px] flex-1 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50 transition sm:min-h-0 sm:flex-none"
                           >
                             Share
                           </button>
@@ -502,7 +504,7 @@ export function Leagues({ uuid }) {
 
                 {/* Members List */}
                 <div className="mt-5">
-                  <div className="mb-3 flex items-center justify-between">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                       Members &amp; Target Plates ({selectedLeague.members.length})
                     </h3>
