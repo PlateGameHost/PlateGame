@@ -19,6 +19,11 @@ export const Navbar = ({ user, profile, onProfileUpdated }) => {
     user?.email?.split("@")[0] ||
     "Player";
 
+  const isCompleted = Boolean(profile?.completed);
+  const logoPlateLabel = isCompleted
+    ? "999★"
+    : String(profile?.next_plate || "001").padStart(3, "0");
+
   const handleSignOut = async () => {
     try {
       await firebase.doSignOut();
@@ -81,8 +86,19 @@ export const Navbar = ({ user, profile, onProfileUpdated }) => {
               onClick={() => navigate("/")}
               className="flex shrink-0 items-center gap-2 text-left focus:outline-none sm:gap-2.5"
             >
-              <span className="plate-font inline-flex items-center justify-center rounded-md border-2 border-blue-800 bg-blue-50 px-2 py-0.5 text-xs font-black text-blue-950 shadow-xs">
-                001
+              <span
+                title={
+                  isCompleted
+                    ? "All 999 plates completed!"
+                    : `Currently hunting plate #${logoPlateLabel}`
+                }
+                className={`plate-font inline-flex items-center justify-center rounded-md border-2 px-2 py-0.5 text-xs font-black shadow-xs ${
+                  isCompleted
+                    ? "border-amber-600 bg-amber-50 text-amber-900"
+                    : "border-blue-800 bg-blue-50 text-blue-950"
+                }`}
+              >
+                {logoPlateLabel}
               </span>
               <span className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
                 Plate<span className="text-blue-600">Game</span>

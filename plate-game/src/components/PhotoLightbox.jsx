@@ -67,14 +67,13 @@ export const PhotoLightbox = ({ plate, ownerName = "", onClose }) => {
           <p className="min-w-0 flex-1 text-xs text-slate-600 break-words">
             {plate.notes || "No notes logged for this plate."}
           </p>
-          <a
-            href={plate.img}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100 transition"
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex min-h-[36px] shrink-0 items-center rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 transition"
           >
-            Open Original ↗
-          </a>
+            Close
+          </button>
         </div>
       </div>
     </div>

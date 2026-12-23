@@ -116,10 +116,14 @@ All endpoints return JSON (`Content-Type: application/json`) with standard HTTP 
 | `POST`/`PUT` | `/update-user-profile` | `{ uuid, name, username }` | Updates `general_info.name` and `general_info.username`. |
 | `GET` | `/get-user-profile` | `?uuid=<uuid>` | Returns user profile, `display_name`, league IDs, `settings`, sorted `plates`, `plates_found_count`, `last_plate`, `next_plate`, and `completed`. |
 | `POST` | `/plate-found` | `{ uuid, plate_info: { plate_num, date, notes, img } }` | Validates sequential order (`001`–`999`) and writes to `users/{uuid}/plates/{plate_num}`. |
+| `POST`/`PUT` | `/update-plate` | `{ uuid, plate_info: { plate_num, date, notes, img } }` | Updates date, notes, or photo of an existing found plate (cleaning up replaced/removed Storage photos). |
 | `POST` | `/upload-plate-photo` | `multipart/form-data`: `file`, `uuid`, optional `plate_num` | Validates image type/size (<=10 MB), uploads to Firebase Storage (`gs://plate-game-f1495.firebasestorage.app`), and returns `{ success, url, path, bucket }`. |
 | `POST`/`DELETE` | `/delete-last-plate` | `{ uuid }` or `?uuid=<uuid>` | Removes only the highest/most recent plate so sequential order remains intact (and cleans up its uploaded Storage photo if present). |
 | `GET` | `/get-full-plate-history` | `?uuid=<uuid>` | Returns ascending-sorted array of found plates (`001` -> `999`). |
 | `POST` | `/create-league` | `{ uuid, league_name }` | Creates `leagues/{league_id}`, adds creator to both `leagues` and `users`, and sets as favourite if user has none. |
+| `POST`/`PUT` | `/update-league` | `{ uuid, league_id, league_name }` | Creator-only: renames an existing league. |
+| `POST` | `/remove-league-member` | `{ uuid, league_id, target_uuid }` | Creator-only: removes another member from the league. |
+| `POST`/`DELETE` | `/delete-league` | `{ uuid, league_id }` | Creator-only: deletes the league and cleans up all members' league references. |
 | `POST` | `/join-league` | `{ uuid, league_id }` | Validates league exists and links user <-> league in both collections. |
 | `POST` | `/leave-league` | `{ uuid, league_id }` | Removes user from `leagues/{league_id}` and `users/{uuid}.leagues`, clearing favourite if matched. |
 | `POST` | `/set-favourite-league` | `{ uuid, league_id }` | Updates `users/{uuid}.settings.favourite_league`. |
