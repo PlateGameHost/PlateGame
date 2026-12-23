@@ -42,6 +42,12 @@ export const api = {
       body: JSON.stringify({ uuid, plate_info }),
     }),
 
+  updatePlate: (uuid, plate_info) =>
+    requestJson("/update-plate", {
+      method: "POST",
+      body: JSON.stringify({ uuid, plate_info }),
+    }),
+
   uploadPlatePhoto: async (uuid, plateNum, file) => {
     const formData = new FormData();
     formData.append("uuid", uuid);
@@ -89,6 +95,24 @@ export const api = {
 
   leaveLeague: (uuid, league_id) =>
     requestJson("/leave-league", {
+      method: "POST",
+      body: JSON.stringify({ uuid, league_id }),
+    }),
+
+  updateLeague: (uuid, league_id, league_name) =>
+    requestJson("/update-league", {
+      method: "POST",
+      body: JSON.stringify({ uuid, league_id, league_name }),
+    }),
+
+  removeLeagueMember: (uuid, league_id, target_uuid) =>
+    requestJson("/remove-league-member", {
+      method: "POST",
+      body: JSON.stringify({ uuid, league_id, target_uuid }),
+    }),
+
+  deleteLeague: (uuid, league_id) =>
+    requestJson("/delete-league", {
       method: "POST",
       body: JSON.stringify({ uuid, league_id }),
     }),

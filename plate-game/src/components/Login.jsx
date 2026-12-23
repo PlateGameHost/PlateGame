@@ -4,6 +4,28 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../utils/api";
 import { LicensePlateBadge } from "./LicensePlateBadge";
 
+function formatAuthError(err, fallback) {
+  const code = err?.code || "";
+  if (
+    code === "auth/invalid-credential" ||
+    code === "auth/wrong-password" ||
+    code === "auth/user-not-found"
+  ) {
+    return "Invalid email or password.";
+  }
+  if (code === "auth/invalid-email") {
+    return "Please enter a valid email address.";
+  }
+  if (code === "auth/too-many-requests") {
+    return "Too many attempts. Please try again in a moment.";
+  }
+  if (code === "auth/network-request-failed") {
+    return "Network error. Please check your connection and try again.";
+  }
+  const msg = String(err?.message || "").replace(/^Firebase:\s*/i, "").trim();
+  return msg || fallback;
+}
+
 export function Login() {
   const firebase = useContext(FirebaseContext);
   const [email, setEmail] = useState("");
@@ -53,7 +75,7 @@ export function Login() {
           await firebase.doSignInWithGoogleRedirect();
           return;
         } catch (redirectErr) {
-          setError(redirectErr.message || "Google sign-in failed.");
+          setError(formatAuthError(redirectErr, "Google sign-in failed."));
         }
       } else if (
         err?.code === "auth/popup-closed-by-user" ||
@@ -61,7 +83,7 @@ export function Login() {
       ) {
         setError("Sign-in popup was closed. Please try again.");
       } else {
-        setError(err.message || "Google sign-in failed.");
+        setError(formatAuthError(err, "Google sign-in failed."));
       }
     } finally {
       setSubmitting(false);
@@ -85,7 +107,7 @@ export function Login() {
       });
       navigate(redirectTarget, { replace: true });
     } catch (err) {
-      setError(err.message || "Invalid email or password.");
+      setError(formatAuthError(err, "Invalid email or password."));
     } finally {
       setSubmitting(false);
     }

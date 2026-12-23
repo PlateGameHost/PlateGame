@@ -8,6 +8,24 @@ import {
 import { api } from "../utils/api";
 import { LicensePlateBadge } from "./LicensePlateBadge";
 
+function formatSignUpError(err) {
+  const code = err?.code || "";
+  if (code === "auth/email-already-in-use") {
+    return "An account with this email already exists.";
+  }
+  if (code === "auth/invalid-email") {
+    return "Please enter a valid email address.";
+  }
+  if (code === "auth/weak-password") {
+    return "Password must be at least 6 characters.";
+  }
+  if (code === "auth/network-request-failed") {
+    return "Network error. Please check your connection and try again.";
+  }
+  const msg = String(err?.message || "").replace(/^Firebase:\s*/i, "").trim();
+  return msg || "Could not create account.";
+}
+
 export const CreateAccount = () => {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -65,7 +83,7 @@ export const CreateAccount = () => {
 
       navigate(redirectTarget, { replace: true });
     } catch (err) {
-      setError(err.message || "Could not create account.");
+      setError(formatSignUpError(err));
     } finally {
       setSubmitting(false);
     }

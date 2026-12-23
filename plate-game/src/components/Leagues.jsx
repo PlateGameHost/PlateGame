@@ -48,6 +48,14 @@ export function Leagues({ uuid }) {
   // Copy feedback
   const [copiedId, setCopiedId] = useState("");
 
+  // Edit League modal state (creator-only)
+  const [editingLeague, setEditingLeague] = useState(false);
+  const [editLeagueName, setEditLeagueName] = useState("");
+  const [savingLeague, setSavingLeague] = useState(false);
+  const [removingMemberId, setRemovingMemberId] = useState("");
+  const [deletingLeague, setDeletingLeague] = useState(false);
+  const [editLeagueError, setEditLeagueError] = useState("");
+
   const fetchLeagues = useCallback(
     async (preferLeagueId = null) => {
       if (!uuid) return;
@@ -236,8 +244,91 @@ export function Leagues({ uuid }) {
     }
   };
 
+  const openEditLeague = (league) => {
+    setEditLeagueName(league.league_name || "");
+    setEditLeagueError("");
+    setEditingLeague(true);
+  };
+
+  const closeEditLeague = () => {
+    if (savingLeague || deletingLeague || removingMemberId) return;
+    setEditingLeague(false);
+    setEditLeagueError("");
+  };
+
+  const handleSaveLeagueName = async (e) => {
+    e.preventDefault();
+    if (!selectedLeague) return;
+    const trimmed = editLeagueName.trim();
+    if (!trimmed) {
+      setEditLeagueError("League name cannot be empty.");
+      return;
+    }
+
+    setSavingLeague(true);
+    setEditLeagueError("");
+    setError("");
+    try {
+      await api.updateLeague(uuid, selectedLeague.league_id, trimmed);
+      setStatusMsg(`Updated league name to "${trimmed}".`);
+      setEditingLeague(false);
+      await fetchLeagues(selectedLeague.league_id);
+    } catch (err) {
+      setEditLeagueError(err.message || "Could not update league.");
+    } finally {
+      setSavingLeague(false);
+    }
+  };
+
+  const handleRemoveMember = async (member) => {
+    if (!selectedLeague) return;
+    const confirmed = window.confirm(
+      `Remove ${member.display_name} from "${selectedLeague.league_name}"?`,
+    );
+    if (!confirmed) return;
+
+    setRemovingMemberId(member.uuid);
+    setEditLeagueError("");
+    try {
+      await api.removeLeagueMember(uuid, selectedLeague.league_id, member.uuid);
+      setStatusMsg(
+        `Removed ${member.display_name} from "${selectedLeague.league_name}".`,
+      );
+      await fetchLeagues(selectedLeague.league_id);
+    } catch (err) {
+      setEditLeagueError(err.message || "Could not remove member.");
+    } finally {
+      setRemovingMemberId("");
+    }
+  };
+
+  const handleDeleteLeague = async () => {
+    if (!selectedLeague) return;
+    const confirmed = window.confirm(
+      `Permanently delete "${selectedLeague.league_name}"? All members will be removed from this league (their plate histories stay intact).`,
+    );
+    if (!confirmed) return;
+
+    setDeletingLeague(true);
+    setEditLeagueError("");
+    try {
+      const deletedName = selectedLeague.league_name;
+      await api.deleteLeague(uuid, selectedLeague.league_id);
+      setEditingLeague(false);
+      setStatusMsg(`Deleted league "${deletedName}".`);
+      await fetchLeagues();
+    } catch (err) {
+      setEditLeagueError(err.message || "Could not delete league.");
+    } finally {
+      setDeletingLeague(false);
+    }
+  };
+
   const selectedLeague =
     leagues.find((l) => l.league_id === selectedLeagueId) || leagues[0] || null;
+  const isSelectedLeagueCreator = Boolean(
+    selectedLeague && uuid && selectedLeague.created_by === uuid,
+  );
   const selectedInviteUrl = selectedLeague
     ? buildInviteLink(selectedLeague.league_id)
     : "";
@@ -431,7 +522,17 @@ export function Leagues({ uuid }) {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isSelectedLeagueCreator && (
+                      <button
+                        type="button"
+                        onClick={() => openEditLeague(selectedLeague)}
+                        className="min-h-[38px] rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition sm:min-h-0"
+                      >
+                        Edit League
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => handleToggleFavourite(selectedLeague)}
@@ -536,6 +637,138 @@ export function Leagues({ uuid }) {
             </div>
           )}
         </section>
+      )}
+
+      {/* Edit League Modal (Creator Only) */}
+      {editingLeague && selectedLeague && isSelectedLeagueCreator && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Edit league ${selectedLeague.league_name}`}
+          onClick={closeEditLeague}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6"
+          >
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 className="text-lg font-bold text-slate-900">Edit League</h2>
+              <button
+                type="button"
+                onClick={closeEditLeague}
+                aria-label="Close edit league modal"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                ✕
+              </button>
+            </div>
+
+            {editLeagueError && (
+              <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700">
+                {editLeagueError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveLeagueName} className="space-y-3">
+              <div>
+                <label
+                  htmlFor="edit_league_name"
+                  className="block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                >
+                  League Name
+                </label>
+                <input
+                  id="edit_league_name"
+                  type="text"
+                  value={editLeagueName}
+                  onChange={(e) => setEditLeagueName(e.target.value)}
+                  placeholder="e.g. Road Trip Crew"
+                  required
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none sm:py-2 sm:text-sm"
+                />
+              </div>
+
+              <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={closeEditLeague}
+                  disabled={savingLeague || deletingLeague}
+                  className="min-h-[44px] rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:min-h-0"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingLeague || deletingLeague}
+                  className="min-h-[44px] rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 sm:min-h-0"
+                >
+                  {savingLeague ? "Saving..." : "Save Name"}
+                </button>
+              </div>
+            </form>
+
+            {/* Manage Other Members */}
+            {selectedLeague.members.filter((m) => m.uuid !== uuid).length >
+              0 && (
+              <div className="mt-6 border-t border-slate-200 pt-4">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Manage Members
+                </h3>
+                <div className="mt-2.5 space-y-2">
+                  {selectedLeague.members
+                    .filter((m) => m.uuid !== uuid)
+                    .map((member) => (
+                      <div
+                        key={member.uuid}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-slate-800">
+                            {member.display_name}
+                          </p>
+                          <p className="text-xs text-slate-400">
+                            {member.plates_found_count} / 999 spotted
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveMember(member)}
+                          disabled={
+                            removingMemberId === member.uuid || deletingLeague
+                          }
+                          className="min-h-[34px] shrink-0 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 transition"
+                        >
+                          {removingMemberId === member.uuid
+                            ? "Removing..."
+                            : "Remove"}
+                        </button>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
+
+            {/* Danger Zone: Delete League */}
+            <div className="mt-6 border-t border-slate-200 pt-4">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-red-600">
+                Danger Zone
+              </h3>
+              <p className="mt-1 text-xs text-slate-500">
+                Deleting this league removes it for all members. Everyone keeps
+                their spotted plates.
+              </p>
+              <button
+                type="button"
+                onClick={handleDeleteLeague}
+                disabled={deletingLeague || savingLeague}
+                className="mt-3 min-h-[42px] w-full rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-50 transition sm:min-h-0"
+              >
+                {deletingLeague ? "Deleting League..." : "Delete League"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </main>
   );
