@@ -5,7 +5,16 @@ import { LeagueMemberPlateDisplay } from "./LeagueMemberPlateDisplay";
 import { LeagueProgressionChart } from "./LeagueProgressionChart";
 import { LicensePlateBadge } from "./LicensePlateBadge";
 import { PhotoLightbox } from "./PhotoLightbox";
+import { PlatePhotoUploader } from "./PlatePhotoUploader";
 import { api } from "../utils/api";
+
+function getTodayDateString() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 function computeNextPlateFromRows(rows) {
   if (!rows || rows.length === 0) {
@@ -34,6 +43,17 @@ export const PlateHistory = ({ uuid, onPlateChange }) => {
   const [sort, setSort] = useState({ column: "plate_num", ascending: false });
   const [undoing, setUndoing] = useState(false);
   const [selectedPhotoRow, setSelectedPhotoRow] = useState(null);
+
+  // Edit past find modal state
+  const [editingPlate, setEditingPlate] = useState(null);
+  const [editDate, setEditDate] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [editImg, setEditImg] = useState("");
+  const [editUploadingPhoto, setEditUploadingPhoto] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState("");
+
+  const maxDateString = getTodayDateString();
 
   const loadData = useCallback(async () => {
     if (!uuid) return;
@@ -102,6 +122,64 @@ export const PlateHistory = ({ uuid, onPlateChange }) => {
       setLeagues(Array.isArray(leaguesData?.leagues) ? leaguesData.leagues : []);
     } catch {
       // Non-blocking refresh
+    }
+  };
+
+  const openEditPlate = (row) => {
+    setEditingPlate(row);
+    setEditDate(
+      row.date && /^\d{4}-\d{2}-\d{2}$/.test(row.date)
+        ? row.date
+        : maxDateString,
+    );
+    setEditNotes(row.notes || "");
+    setEditImg(row.img || "");
+    setEditUploadingPhoto(false);
+    setEditError("");
+  };
+
+  const closeEditPlate = () => {
+    if (savingEdit) return;
+    setEditingPlate(null);
+    setEditError("");
+  };
+
+  const handleSavePlateEdit = async (e) => {
+    e.preventDefault();
+    if (!uuid || !editingPlate || editUploadingPhoto) return;
+
+    setSavingEdit(true);
+    setEditError("");
+    try {
+      const updatedPayload = {
+        plate_num: editingPlate.plate_num,
+        date: editDate || editingPlate.date || maxDateString,
+        notes: editNotes.trim(),
+        img: editImg.trim(),
+      };
+      const res = await api.updatePlate(uuid, updatedPayload);
+      const saved = res?.plate_updated || updatedPayload;
+
+      setRows((prev) =>
+        prev.map((r) => (r.plate_num === saved.plate_num ? saved : r)),
+      );
+      setEditingPlate(null);
+
+      if (onPlateChange) {
+        await onPlateChange();
+      }
+      try {
+        const leaguesData = await api.getUserLeagues(uuid);
+        setLeagues(
+          Array.isArray(leaguesData?.leagues) ? leaguesData.leagues : [],
+        );
+      } catch {
+        // Non-blocking refresh
+      }
+    } catch (err) {
+      setEditError(err.message || "Could not update plate.");
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -403,21 +481,30 @@ export const PlateHistory = ({ uuid, onPlateChange }) => {
                             {row.date || "—"}
                           </span>
                         </div>
-                        {hasValidUrl && (
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {hasValidUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedPhotoRow(row)}
+                              className="inline-flex min-h-[36px] shrink-0 items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 py-1 pr-2.5 pl-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition"
+                            >
+                              <img
+                                src={row.img}
+                                alt={`Plate ${row.plate_num}`}
+                                loading="lazy"
+                                className="h-7 w-7 rounded-md object-cover"
+                              />
+                              <span>Photo</span>
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => setSelectedPhotoRow(row)}
-                            className="inline-flex min-h-[36px] shrink-0 items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 pr-2.5 pl-1 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition"
+                            onClick={() => openEditPlate(row)}
+                            className="inline-flex min-h-[36px] shrink-0 items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition"
                           >
-                            <img
-                              src={row.img}
-                              alt={`Plate ${row.plate_num}`}
-                              loading="lazy"
-                              className="h-7 w-7 rounded-md object-cover"
-                            />
-                            <span>Photo</span>
+                            Edit
                           </button>
-                        )}
+                        </div>
                       </div>
                       {row.notes && (
                         <p className="text-sm leading-relaxed text-slate-600 break-words">
@@ -461,6 +548,7 @@ export const PlateHistory = ({ uuid, onPlateChange }) => {
                     </th>
                     <th className="px-5 py-3">Notes</th>
                     <th className="px-5 py-3 text-right">Photo</th>
+                    <th className="px-5 py-3 text-right">Edit</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -489,7 +577,7 @@ export const PlateHistory = ({ uuid, onPlateChange }) => {
                             <button
                               type="button"
                               onClick={() => setSelectedPhotoRow(row)}
-                              className="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 pr-2.5 pl-1 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition"
+                              className="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 py-1 pr-2.5 pl-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition"
                             >
                               <img
                                 src={row.img}
@@ -502,6 +590,15 @@ export const PlateHistory = ({ uuid, onPlateChange }) => {
                           ) : (
                             <span className="text-xs text-slate-300">—</span>
                           )}
+                        </td>
+                        <td className="whitespace-nowrap px-5 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openEditPlate(row)}
+                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 transition"
+                          >
+                            Edit
+                          </button>
                         </td>
                       </tr>
                     );
@@ -518,6 +615,118 @@ export const PlateHistory = ({ uuid, onPlateChange }) => {
         plate={selectedPhotoRow}
         onClose={() => setSelectedPhotoRow(null)}
       />
+
+      {/* Edit Past Find Modal */}
+      {editingPlate && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Edit plate ${editingPlate.plate_num}`}
+          onClick={closeEditPlate}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6"
+          >
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <LicensePlateBadge
+                  plateNum={editingPlate.plate_num}
+                  size="xs"
+                />
+                <h2 className="text-lg font-bold text-slate-900">
+                  Edit Plate #{editingPlate.plate_num}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={closeEditPlate}
+                aria-label="Close edit modal"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                ✕
+              </button>
+            </div>
+
+            {editError && (
+              <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700">
+                {editError}
+              </div>
+            )}
+
+            <form onSubmit={handleSavePlateEdit} className="space-y-4">
+              <div>
+                <label
+                  htmlFor="edit_plate_date"
+                  className="block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                >
+                  Date Spotted
+                </label>
+                <input
+                  id="edit_plate_date"
+                  type="date"
+                  value={editDate}
+                  onChange={(e) => setEditDate(e.target.value)}
+                  max={maxDateString}
+                  required
+                  className="mt-1 w-full min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none sm:py-2 sm:text-sm"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="edit_plate_notes"
+                  className="block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                >
+                  Notes{" "}
+                  <span className="font-normal text-slate-400">(optional)</span>
+                </label>
+                <input
+                  id="edit_plate_notes"
+                  type="text"
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  placeholder="e.g. Red Civic on Hwy 401"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none sm:py-2 sm:text-sm"
+                />
+              </div>
+
+              <PlatePhotoUploader
+                uuid={uuid}
+                plateNum={editingPlate.plate_num}
+                value={editImg}
+                onChange={setEditImg}
+                onUploadingChange={setEditUploadingPhoto}
+                disabled={savingEdit}
+                inputId="edit_plate_photo_file"
+              />
+
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={closeEditPlate}
+                  disabled={savingEdit}
+                  className="min-h-[44px] rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:min-h-0"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit || editUploadingPhoto}
+                  className="min-h-[44px] rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 sm:min-h-0"
+                >
+                  {editUploadingPhoto
+                    ? "Uploading Photo..."
+                    : savingEdit
+                      ? "Saving..."
+                      : "Save Changes"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   );
 };

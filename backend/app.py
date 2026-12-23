@@ -350,15 +350,71 @@ def build_league_detail(league_id, favourite_league_id=None):
         )
     )
 
+    created_by = (data.get("created_by") or "").strip()
+    if not created_by:
+        users_field = data.get("users")
+        if isinstance(users_field, dict):
+            for uid, meta in users_field.items():
+                if isinstance(meta, dict) and meta.get("role") == "owner":
+                    created_by = uid
+                    break
+
     return {
         "league_id": snap.id,
         "league_name": data.get("league_name") or snap.id,
-        "created_by": data.get("created_by") or "",
+        "created_by": created_by,
         "created_at": serialize_value(data.get("created_at") or ""),
         "member_count": len(members),
         "is_favourite": favourite_league_id == snap.id if favourite_league_id else False,
         "members": members,
     }
+
+
+def is_league_owner(league_data, uuid):
+    """Return True if `uuid` is the creator/owner of `league_data`."""
+    if not uuid or not isinstance(league_data, dict):
+        return False
+    if (league_data.get("created_by") or "").strip() == uuid:
+        return True
+    users_field = league_data.get("users")
+    if isinstance(users_field, dict):
+        meta = users_field.get(uuid)
+        if isinstance(meta, dict) and meta.get("role") == "owner":
+            return True
+    return False
+
+
+def remove_league_from_user_doc(target_uuid, league_id):
+    """Remove `league_id` from a user's `leagues` map and clear favourite if matched."""
+    user_doc_ref = users_ref.document(target_uuid)
+    user_snap = user_doc_ref.get()
+    if not user_snap.exists:
+        return
+    user_data = user_snap.to_dict() or {}
+    updates = {}
+    leagues_map = user_data.get("leagues") or {}
+    if isinstance(leagues_map, dict):
+        for key, val in leagues_map.items():
+            val_id = val.id if isinstance(val, DocumentReference) else None
+            if key == league_id or val_id == league_id:
+                updates[f"leagues.{key}"] = DELETE_FIELD
+
+    fav = (user_data.get("settings") or {}).get("favourite_league")
+    if fav == league_id:
+        updates["settings.favourite_league"] = ""
+
+    if updates:
+        user_doc_ref.update(updates)
+
+
+def cleanup_uploaded_photo(uuid, url):
+    """Best-effort cleanup of an uploaded photo belonging to `uuid` in our bucket."""
+    storage_path = extract_storage_path_from_url(url)
+    if storage_path and storage_path.startswith(f"plates/{uuid}/"):
+        try:
+            storage.bucket(STORAGE_BUCKET).blob(storage_path).delete()
+        except Exception:
+            pass
 
 
 def extract_storage_path_from_url(url, bucket_name=STORAGE_BUCKET):
@@ -606,33 +662,142 @@ def leave_league():
             return jsonify({"success": False, "error": "league_id and uuid are required"}), 400
 
         league_doc_ref = leagues_ref.document(league_id)
-        if league_doc_ref.get().exists:
-            league_doc_ref.update({f"users.{uuid}": DELETE_FIELD})
+        league_snap = league_doc_ref.get()
+        if league_snap.exists:
+            league_data = league_snap.to_dict() or {}
+            league_updates = {f"users.{uuid}": DELETE_FIELD}
+            if league_data.get(uuid) == "in league":
+                league_updates[uuid] = DELETE_FIELD
+            league_doc_ref.update(league_updates)
             # Also remove from optional subcollection if present
             subdoc_ref = league_doc_ref.collection("users").document(uuid)
             if subdoc_ref.get().exists:
                 subdoc_ref.delete()
 
-        user_doc_ref = users_ref.document(uuid)
-        user_snap = user_doc_ref.get()
-        if user_snap.exists:
-            user_data = user_snap.to_dict() or {}
-            updates = {}
-            leagues_map = user_data.get("leagues") or {}
-            if isinstance(leagues_map, dict):
-                for key, val in leagues_map.items():
-                    val_id = val.id if isinstance(val, DocumentReference) else None
-                    if key == league_id or val_id == league_id:
-                        updates[f"leagues.{key}"] = DELETE_FIELD
-
-            fav = (user_data.get("settings") or {}).get("favourite_league")
-            if fav == league_id:
-                updates["settings.favourite_league"] = ""
-
-            if updates:
-                user_doc_ref.update(updates)
+        remove_league_from_user_doc(uuid, league_id)
 
         return jsonify({"success": True}), 200
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@app.route("/update-league", methods=["POST", "PUT"])
+def update_league():
+    """
+    Update a league's settings (name). Only the league creator can edit.
+    Body: { "uuid": "...", "league_id": "...", "league_name": "..." }
+    """
+    try:
+        payload = request.get_json(silent=True) or {}
+        uuid = (payload.get("uuid") or "").strip()
+        league_id = (payload.get("league_id") or "").strip()
+        league_name = (payload.get("league_name") or "").strip()
+
+        if not uuid or not league_id:
+            return jsonify({"success": False, "error": "uuid and league_id are required"}), 400
+        if not league_name:
+            return jsonify({"success": False, "error": "League name cannot be empty"}), 400
+
+        league_doc_ref = leagues_ref.document(league_id)
+        league_snap = league_doc_ref.get()
+        if not league_snap.exists:
+            return jsonify({"success": False, "error": f"League '{league_id}' not found"}), 404
+
+        league_data = league_snap.to_dict() or {}
+        if not is_league_owner(league_data, uuid):
+            return jsonify({"success": False, "error": "Only the league creator can edit this league."}), 403
+
+        league_doc_ref.update({"league_name": league_name})
+
+        user_snap = users_ref.document(uuid).get()
+        fav = ((user_snap.to_dict() or {}).get("settings") or {}).get("favourite_league") if user_snap.exists else ""
+        league_detail = build_league_detail(league_id, favourite_league_id=fav)
+        return jsonify({"success": True, "league": league_detail}), 200
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@app.route("/remove-league-member", methods=["POST"])
+def remove_league_member():
+    """
+    Remove a member from a league. Only the league creator can remove members.
+    Body: { "uuid": "<creator_uuid>", "league_id": "...", "target_uuid": "<member_uuid>" }
+    """
+    try:
+        payload = request.get_json(silent=True) or {}
+        uuid = (payload.get("uuid") or "").strip()
+        league_id = (payload.get("league_id") or "").strip()
+        target_uuid = (payload.get("target_uuid") or "").strip()
+
+        if not uuid or not league_id or not target_uuid:
+            return jsonify({"success": False, "error": "uuid, league_id, and target_uuid are required"}), 400
+        if target_uuid == uuid:
+            return jsonify({"success": False, "error": "Use Leave League or Delete League instead."}), 400
+
+        league_doc_ref = leagues_ref.document(league_id)
+        league_snap = league_doc_ref.get()
+        if not league_snap.exists:
+            return jsonify({"success": False, "error": f"League '{league_id}' not found"}), 404
+
+        league_data = league_snap.to_dict() or {}
+        if not is_league_owner(league_data, uuid):
+            return jsonify({"success": False, "error": "Only the league creator can remove members."}), 403
+
+        league_updates = {f"users.{target_uuid}": DELETE_FIELD}
+        if league_data.get(target_uuid) == "in league":
+            league_updates[target_uuid] = DELETE_FIELD
+        league_doc_ref.update(league_updates)
+
+        subdoc_ref = league_doc_ref.collection("users").document(target_uuid)
+        if subdoc_ref.get().exists:
+            subdoc_ref.delete()
+
+        remove_league_from_user_doc(target_uuid, league_id)
+
+        user_snap = users_ref.document(uuid).get()
+        fav = ((user_snap.to_dict() or {}).get("settings") or {}).get("favourite_league") if user_snap.exists else ""
+        league_detail = build_league_detail(league_id, favourite_league_id=fav)
+        return jsonify({"success": True, "league": league_detail}), 200
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@app.route("/delete-league", methods=["POST", "DELETE"])
+def delete_league():
+    """
+    Delete a league and remove it from all members. Only the league creator can delete.
+    Body: { "uuid": "<creator_uuid>", "league_id": "..." }
+    """
+    try:
+        payload = request.get_json(silent=True) or {}
+        uuid = (payload.get("uuid") or request.args.get("uuid") or "").strip()
+        league_id = (payload.get("league_id") or request.args.get("league_id") or "").strip()
+
+        if not uuid or not league_id:
+            return jsonify({"success": False, "error": "uuid and league_id are required"}), 400
+
+        league_doc_ref = leagues_ref.document(league_id)
+        league_snap = league_doc_ref.get()
+        if not league_snap.exists:
+            return jsonify({"success": False, "error": f"League '{league_id}' not found"}), 404
+
+        league_data = league_snap.to_dict() or {}
+        if not is_league_owner(league_data, uuid):
+            return jsonify({"success": False, "error": "Only the league creator can delete this league."}), 403
+
+        member_uuids = extract_league_member_uuids(league_doc_ref, league_data)
+        for member_uid in member_uuids:
+            remove_league_from_user_doc(member_uid, league_id)
+
+        # Clean up optional subcollection docs before deleting the league doc
+        for subdoc in league_doc_ref.collection("users").stream():
+            subdoc.reference.delete()
+
+        league_doc_ref.delete()
+        return jsonify({"success": True, "deleted_league_id": league_id}), 200
     except Exception as e:
         traceback.print_exc()
         return jsonify({"success": False, "error": str(e)}), 500
@@ -721,6 +886,86 @@ def plate_found():
         return jsonify({"success": False, "error": str(e)}), 500
 
 
+@app.route("/update-plate", methods=["POST", "PUT"])
+def update_plate():
+    """
+    Update date, notes, or photo of an already-found plate without breaking sequential order.
+    Body: { "uuid": "...", "plate_info": { "plate_num": "001", "date": "YYYY-MM-DD", "notes": "...", "img": "..." } }
+    """
+    try:
+        payload = request.get_json(silent=True) or {}
+        uuid = (payload.get("uuid") or "").strip()
+        plate_info = payload.get("plate_info") or {}
+
+        if not uuid:
+            return jsonify({"success": False, "error": "uuid is required"}), 400
+        if not plate_info or plate_info.get("plate_num") is None:
+            return jsonify({"success": False, "error": "plate_info.plate_num is required"}), 400
+
+        try:
+            plate_num = format_plate_num(plate_info["plate_num"])
+        except ValueError as ve:
+            return jsonify({"success": False, "error": str(ve)}), 400
+
+        existing_plates = get_user_plates_list(uuid)
+        existing_map = {p["plate_num"]: p for p in existing_plates}
+        if plate_num not in existing_map:
+            return jsonify({"success": False, "error": f"Plate {plate_num} has not been logged yet."}), 404
+
+        prev_plate = existing_map[plate_num]
+        new_date = normalize_date_str(plate_info.get("date")) or prev_plate.get("date") or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        new_notes = (plate_info.get("notes") or "").strip() if "notes" in plate_info else (prev_plate.get("notes") or "")
+        new_img = (plate_info.get("img") or "").strip() if "img" in plate_info else (prev_plate.get("img") or "")
+        if "fakepath" in new_img.lower():
+            new_img = ""
+
+        clean_plate = {
+            "plate_num": plate_num,
+            "date": new_date,
+            "notes": new_notes,
+            "img": new_img,
+        }
+
+        user_ref = users_ref.document(uuid)
+        user_ref.collection("plates").document(plate_num).set(clean_plate)
+
+        # Clean up replaced/removed photo if it belonged to this user
+        prev_img = prev_plate.get("img") or ""
+        if prev_img and prev_img != new_img:
+            cleanup_uploaded_photo(uuid, prev_img)
+
+        # Keep legacy plates array in sync if it contained this plate
+        user_snap = user_ref.get()
+        if user_snap.exists:
+            legacy = (user_snap.to_dict() or {}).get("plates")
+            if isinstance(legacy, list):
+                changed = False
+                updated_legacy = []
+                for p in legacy:
+                    if isinstance(p, dict) and str(p.get("plate_num", "")).zfill(3) == plate_num:
+                        updated_legacy.append(clean_plate)
+                        changed = True
+                    else:
+                        updated_legacy.append(p)
+                if changed:
+                    user_ref.update({"plates": updated_legacy})
+
+        updated_plates = [
+            clean_plate if p["plate_num"] == plate_num else p
+            for p in existing_plates
+        ]
+        return jsonify(
+            {
+                "success": True,
+                "plate_updated": clean_plate,
+                "progress": compute_plate_progress(updated_plates),
+            }
+        ), 200
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
 @app.route("/delete-last-plate", methods=["POST", "DELETE"])
 def delete_last_plate():
     """Undo the most recently found plate so sequential order (001-999) remains valid."""
@@ -739,13 +984,8 @@ def delete_last_plate():
         user_ref = users_ref.document(uuid)
         user_ref.collection("plates").document(plate_num).delete()
 
-        # Best-effort cleanup of uploaded plate photo in Firebase Storage
-        storage_path = extract_storage_path_from_url(last_plate.get("img"))
-        if storage_path and storage_path.startswith(f"plates/{uuid}/"):
-            try:
-                storage.bucket(STORAGE_BUCKET).blob(storage_path).delete()
-            except Exception:
-                pass
+        # Best-effort cleanup of uploaded plate photo
+        cleanup_uploaded_photo(uuid, last_plate.get("img"))
 
         # Also clean from legacy array if it existed there
         user_snap = user_ref.get()
